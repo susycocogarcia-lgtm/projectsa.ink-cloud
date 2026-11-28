@@ -4,63 +4,6 @@ on conflict (id) do update
 set public = false,
     file_size_limit = 104857600;
 
-create schema if not exists app_private;
-
-create or replace function app_private.projectsa_within_storage_limit(
-  object_name text,
-  object_metadata jsonb
-)
-returns boolean
-language plpgsql
-volatile
-security definer
-set search_path = ''
-as $$
-declare
-  account_id uuid := auth.uid();
-  upload_size bigint;
-  current_size bigint;
-begin
-  if account_id is null
-    or (storage.foldername(object_name))[1] <> account_id::text
-    or coalesce(object_metadata ->> 'size', '') !~ '^[0-9]+$' then
-    return false;
-  end if;
-
-  upload_size := (object_metadata ->> 'size')::bigint;
-  if upload_size > 104857600 then
-    return false;
-  end if;
-  if upload_size > 20971520
-    and (
-      coalesce(object_metadata ->> 'mimetype', '') like 'image/%'
-      or lower(object_name) ~ '\.(jpg|jpeg|png)$'
-    ) then
-    return false;
-  end if;
-
-  perform pg_advisory_xact_lock(hashtextextended(account_id::text, 0));
-
-  select coalesce(sum(
-    case
-      when (objects.metadata ->> 'size') ~ '^[0-9]+$'
-        then (objects.metadata ->> 'size')::bigint
-      else 104857601
-    end
-  ), 0)
-  into current_size
-  from storage.objects as objects
-  where objects.bucket_id = 'projectsa-user-files'
-    and (storage.foldername(objects.name))[1] = account_id::text
-    and objects.name <> object_name;
-
-  return current_size + upload_size <= 104857600;
-end;
-$$;
-
-grant usage on schema app_private to authenticated;
-grant execute on function app_private.projectsa_within_storage_limit(text, jsonb) to authenticated;
-
 drop policy if exists "Projectsa users can read their own files" on storage.objects;
 create policy "Projectsa users can read their own files"
 on storage.objects
@@ -78,7 +21,7 @@ for insert
 to authenticated
 with check (
   bucket_id = 'projectsa-user-files'
-  and app_private.projectsa_within_storage_limit(name, metadata)
+  and (storage.foldername(name))[1] = auth.uid()::text
 );
 
 drop policy if exists "Projectsa users can update their own files" on storage.objects;
@@ -92,8 +35,10 @@ using (
 )
 with check (
   bucket_id = 'projectsa-user-files'
-  and app_private.projectsa_within_storage_limit(name, metadata)
+  and (storage.foldername(name))[1] = auth.uid()::text
 );
+
+drop function if exists app_private.projectsa_within_storage_limit(text, jsonb);
 
 drop policy if exists "Projectsa users can delete their own files" on storage.objects;
 create policy "Projectsa users can delete their own files"
