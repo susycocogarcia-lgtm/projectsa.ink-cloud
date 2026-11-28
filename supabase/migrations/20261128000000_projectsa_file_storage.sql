@@ -50,6 +50,48 @@ using (
   and (storage.foldername(name))[1] = auth.uid()::text
 );
 
+create table if not exists public.projectsa_storage_limits (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  storage_limit_mb integer not null default 20 check (storage_limit_mb >= 0),
+  created_at timestamptz not null default now()
+);
+
+alter table public.projectsa_storage_limits enable row level security;
+drop policy if exists "Users can read their own projectsa storage limit" on public.projectsa_storage_limits;
+create policy "Users can read their own projectsa storage limit"
+on public.projectsa_storage_limits
+for select
+to authenticated
+using (user_id = auth.uid());
+
+revoke all on table public.projectsa_storage_limits from anon, authenticated;
+grant select on table public.projectsa_storage_limits to authenticated;
+
+create or replace function public.projectsa_create_storage_limit()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  insert into public.projectsa_storage_limits (user_id)
+  values (new.id)
+  on conflict (user_id) do nothing;
+  return new;
+end;
+$$;
+
+revoke all on function public.projectsa_create_storage_limit() from public, anon, authenticated;
+
+drop trigger if exists projectsa_create_storage_limit_on_signup on auth.users;
+create trigger projectsa_create_storage_limit_on_signup
+after insert on auth.users
+for each row execute function public.projectsa_create_storage_limit();
+
+insert into public.projectsa_storage_limits (user_id)
+select id from auth.users
+on conflict (user_id) do nothing;
+
 create table if not exists public.projectsa_file_pins (
   user_id uuid not null references auth.users(id) on delete cascade,
   storage_path text not null,

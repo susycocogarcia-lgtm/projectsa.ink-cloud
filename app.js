@@ -4,8 +4,9 @@ const supabaseClient = window.supabase
   ? window.supabase.createClient(supabaseUrl, supabaseKey)
   : null;
 const storageBucket = "projectsa-user-files";
-const photoMaxBytes = 20 * 1024 * 1024;
-const accountQuotaBytes = 100 * 1024 * 1024;
+const megabyteBytes = 1024 * 1024;
+const photoMaxBytes = 20 * megabyteBytes;
+const defaultAccountQuotaBytes = 20 * megabyteBytes;
 
 const authScreen = document.querySelector("#auth-screen");
 const dashboardScreen = document.querySelector("#dashboard-screen");
@@ -61,6 +62,7 @@ let showAllFiles = false;
 let signedInUserId = "";
 let fileLoadVersion = 0;
 let storageUsedBytes = 0;
+let accountQuotaBytes = defaultAccountQuotaBytes;
 let uploadInProgress = false;
 let storageReady = false;
 let pinnedPaths = new Set();
@@ -239,15 +241,21 @@ async function loadStorageFiles(userId) {
 
 function formatStorageUsage(bytes) {
   if (bytes === 0) return "0 MB";
-  if (bytes < 1024 * 1024) return `${Math.ceil(bytes / 1024)} KB`;
-  const megabytes = bytes / (1024 * 1024);
+  if (bytes < megabyteBytes) return `${Math.ceil(bytes / 1024)} KB`;
+  const megabytes = bytes / megabyteBytes;
   return `${megabytes < 10 ? megabytes.toFixed(1) : Math.floor(megabytes)} MB`;
 }
 
+function formatAccountQuota(bytes) {
+  return `${Math.round(bytes / megabyteBytes)} MB`;
+}
+
 function updateStorageUsage() {
-  const percent = Math.min(100, storageUsedBytes / accountQuotaBytes * 100);
+  const percent = accountQuotaBytes > 0
+    ? Math.min(100, storageUsedBytes / accountQuotaBytes * 100)
+    : 100;
   const isFull = storageUsedBytes >= accountQuotaBytes;
-  storageUsage.textContent = `${formatStorageUsage(storageUsedBytes)} / 100 MB`;
+  storageUsage.textContent = `${formatStorageUsage(storageUsedBytes)} / ${formatAccountQuota(accountQuotaBytes)}`;
   storageProgress.style.width = `${percent}%`;
   storageProgress.classList.toggle("is-full", isFull);
   storageStatus.textContent = !storageReady ? "Checking cloud storage…"
@@ -255,6 +263,45 @@ function updateStorageUsage() {
     ? "Storage full. Delete or download files to free space."
     : `${formatStorageUsage(accountQuotaBytes - storageUsedBytes)} available · 20 MB max per photo`;
   uploadButton.disabled = uploadInProgress || !storageReady || isFull;
+}
+
+async function loadAccountStorageLimit(userId) {
+  const { data, error } = await supabaseClient
+    .from("projectsa_storage_limits")
+    .select("storage_limit_mb")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error("No storage limit row was found for this account.");
+
+  const limitMb = Number(data.storage_limit_mb);
+  if (!Number.isSafeInteger(limitMb) || limitMb < 0) {
+    throw new Error("The account storage limit must be a non-negative whole number of megabytes.");
+  }
+  if (signedInUserId !== userId) return;
+  accountQuotaBytes = limitMb * megabyteBytes;
+  updateStorageUsage();
+}
+
+async function initializeAccountStorage(userId) {
+  try {
+    await loadAccountStorageLimit(userId);
+  } catch (error) {
+    if (signedInUserId === userId) {
+      storageStatus.textContent = "Storage settings unavailable. Check setup.";
+      showNotification(`Could not load your account storage limit: ${error.message || "Database request failed."} Run the updated Supabase setup SQL.`);
+    }
+    return;
+  }
+
+  try {
+    await loadStorageFiles(userId);
+  } catch (error) {
+    if (signedInUserId === userId) {
+      storageStatus.textContent = "Storage unavailable. Check setup.";
+      showNotification(`Could not load cloud files: ${error.message || "Storage request failed."} Check the private bucket and access policies.`);
+    }
+  }
 }
 
 async function loadAccountMetadata(userId) {
@@ -1219,7 +1266,7 @@ async function savePhotoEdits() {
       return;
     }
     if (storageUsedBytes - editorFile.sizeBytes + blob.size > accountQuotaBytes) {
-      showNotification("The edited photo would exceed your 100 MB cloud limit. Delete or download files to free space first.");
+      showNotification(`The edited photo would exceed your ${formatAccountQuota(accountQuotaBytes)} cloud limit. Delete or download files to free space first.`);
       return;
     }
     const path = editorFile.storagePath;
@@ -1300,17 +1347,13 @@ function setSignedIn(user, notificationMessage) {
     signedInUserId = user.id;
     storageReady = false;
     storageUsedBytes = 0;
+    accountQuotaBytes = defaultAccountQuotaBytes;
     pinnedPaths = new Set();
     collections = [];
     const tutorial = files.find((file) => file.tutorial);
     files.splice(0, files.length, ...(tutorial ? [tutorial] : []));
     updateStorageUsage();
-    loadStorageFiles(user.id).catch((error) => {
-      if (signedInUserId === user.id) {
-        storageStatus.textContent = "Storage unavailable. Check setup.";
-        showNotification(`Could not load cloud files: ${error.message || "Storage request failed."} Check the private bucket and access policies.`);
-      }
-    });
+    initializeAccountStorage(user.id);
     loadAccountMetadata(user.id).catch((error) => {
       if (signedInUserId === user.id) {
         showNotification(`Could not load pins and collections: ${error.message || "Database request failed."} Run the Supabase setup SQL.`);
@@ -1329,6 +1372,7 @@ function setSignedOut() {
   signedInUserId = "";
   fileLoadVersion += 1;
   storageUsedBytes = 0;
+  accountQuotaBytes = defaultAccountQuotaBytes;
   storageReady = false;
   uploadInProgress = false;
   pinnedPaths = new Set();
@@ -1659,7 +1703,7 @@ document.querySelector("#view-all").addEventListener("click", () => {
 
 uploadButton.addEventListener("click", () => {
   if (storageUsedBytes >= accountQuotaBytes) {
-    showNotification("Storage is full. Download or delete files before adding more.");
+    showNotification(`Storage is full at ${formatAccountQuota(accountQuotaBytes)}. Download or delete files before adding more.`);
     return;
   }
   fileInput.click();
@@ -1689,7 +1733,7 @@ fileInput.addEventListener("change", async (event) => {
         continue;
       }
       if (file.size > accountQuotaBytes - storageUsedBytes) {
-        failedFiles.push(`${file.name}: not enough of the 100 MB account limit remains`);
+        failedFiles.push(`${file.name}: not enough of the ${formatAccountQuota(accountQuotaBytes)} account limit remains`);
         continue;
       }
       try {
