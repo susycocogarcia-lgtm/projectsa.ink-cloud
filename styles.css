@@ -186,7 +186,8 @@ button { cursor: pointer; }
 .welcome-row h1 { margin: 8px 0 5px; font: 700 25px/1.25 "Manrope", sans-serif; letter-spacing: -1.15px; }
 .wave { color: #f0a94f; font-size: 19px; }
 .welcome-row p { margin: 0; color: #9394a4; font-size: 11px; }
-.welcome-row > .button { min-height: 38px; padding: 0 14px; }
+.welcome-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 9px; }
+.welcome-actions > .button { min-height: 38px; padding: 0 14px; }
 .upload-plus { font-size: 19px; font-weight: 400; line-height: 1; }
 .stats-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .stat-card { min-width: 0; padding: 15px 15px 13px; border: 1px solid #ececf2; border-radius: 10px; background: #fff; }
@@ -306,6 +307,8 @@ button { cursor: pointer; }
 .media-viewer-content { display: grid; min-height: 220px; max-height: calc(100vh - 100px); place-items: center; padding: 18px; }
 .media-viewer-content > img, .media-viewer-content > video { display: block; max-width: 100%; max-height: calc(100vh - 150px); object-fit: contain; }
 .media-viewer-content > audio { width: min(520px, 100%); }
+.media-viewer-content > .pdf-viewer { width: 100%; height: min(70vh, 900px); min-height: 220px; border: 0; background: #fff; }
+.media-viewer-content > .pdf-viewer-open { justify-self: end; color: #d7d2ff; font-size: 12px; }
 .media-viewer-content .tutorial-canvas { width: min(100%, 900px); height: auto; aspect-ratio: 16 / 9; }
 .media-viewer-content .tutorial-controls { width: min(100%, 900px); }
 .media-viewer-content .tutorial-time, .media-viewer-content .tutorial-status { color: #ccc; }
@@ -314,9 +317,44 @@ button { cursor: pointer; }
 .photo-editor-controls label { display: grid; gap: 4px; color: #ddd; font-size: 10px; }
 .photo-editor-controls input { width: 110px; min-height: 34px; border: 1px solid #555466; border-radius: 6px; background: #252533; color: #fff; padding: 6px; }
 .photo-editor-controls input[type="color"] { width: 44px; padding: 2px; }
+.photo-editor-controls input[type="range"] { width: 125px; min-height: 20px; padding: 0; accent-color: var(--purple); }
+.photo-editor-controls label span { color: #c8c7d2; }
 .photo-editor-controls .button { min-height: 34px; padding: 0 10px; font-size: 10px; }
+.photo-editor-controls .button.is-active { border-color: #968be9; background: #4a3fa0; color: #fff; }
 .editor-hint { margin: 8px 18px; color: #c8c7d2; font-size: 10px; }
 .editor-canvas { display: block; max-width: calc(100% - 36px); max-height: 58vh; margin: 12px auto; object-fit: contain; touch-action: none; cursor: crosshair; }
+.editor-canvas.is-brush-active { cursor: crosshair; }
+.editor-canvas.is-text-movable { cursor: move; }
+.editor-workspace-dialog, .pdf-editor-dialog { width: min(1120px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; border-radius: 14px; background: #15151f; color: #fff; box-shadow: 0 25px 80px rgba(15,14,31,.45); }
+.text-editor-label { display: block; margin: 16px 18px 7px; color: #ddd; font-size: 11px; }
+.text-editor-content { display: block; width: calc(100% - 36px); min-height: 55vh; margin: 0 18px; padding: 14px; resize: vertical; border: 1px solid #49485d; border-radius: 8px; background: #1d1d2a; color: #fff; font: 13px/1.6 monospace; }
+.text-editor-content:focus, .pdf-document-content:focus { outline: 2px solid #968be9; outline-offset: 2px; }
+.editor-workspace-dialog > .editor-hint { min-height: 16px; }
+.pdf-editor-dialog { width: min(1220px, calc(100vw - 32px)); }
+.pdf-existing-preview { padding: 14px 18px 0; }
+.pdf-existing-preview iframe { display: block; width: 100%; height: 36vh; min-height: 220px; border: 0; background: #fff; }
+.pdf-rich-editor { padding: 14px 18px; }
+.document-format-toolbar { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
+.document-format-toolbar button { min-width: 35px; min-height: 31px; padding: 0 9px; border: 1px solid #49485d; border-radius: 6px; background: #2a293b; color: #fff; }
+.document-format-toolbar button:hover { background: #3a3850; }
+.pdf-document-content { width: min(100%, 800px); min-height: 48vh; max-height: 55vh; overflow: auto; margin: 0 auto; padding: 48px; border-radius: 4px; background: #fff; color: #242333; font: 14px/1.6 Arial,sans-serif; }
+.pdf-document-content:empty::before { color: #9291a0; content: "Start writing your document..."; }
+.pdf-document-content > :first-child { margin-top: 0; }
+.pdf-image-tools { margin: 0 18px; padding: 13px; border: 1px solid #343342; border-radius: 9px; background: #1d1d2a; }
+.pdf-image-tools h3 { margin: 0 0 10px; font-size: 12px; }
+.pdf-image-source-row, .pdf-placement-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 9px; }
+.pdf-image-source-row label, .pdf-placement-controls label { display: grid; gap: 4px; color: #ddd; font-size: 10px; }
+.pdf-image-source-row input, .pdf-image-source-row select, .pdf-placement-controls input { max-width: 100%; min-height: 34px; padding: 6px; border: 1px solid #555466; border-radius: 6px; background: #252533; color: #fff; }
+.pdf-image-source-row select { width: 220px; }
+.pdf-image-source-row input[type="file"] { width: 250px; }
+.pdf-placement-controls { margin-top: 10px; }
+.pdf-placement-controls input { width: 90px; }
+.pdf-image-queue { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+.pdf-image-queue-item { display: inline-flex; align-items: center; gap: 7px; padding: 5px 8px; border: 1px solid #49485d; border-radius: 6px; color: #ddd; font-size: 10px; }
+.pdf-image-queue-item button { border: 0; background: transparent; color: #ffadb6; cursor: pointer; }
+.pdf-editor-hint { margin: 9px 0 0; color: #bdbbc9; font-size: 10px; }
+.pdf-editor-dialog > .editor-hint { min-height: 15px; }
+.pdf-editor-dialog #pdf-editor-message:not(:empty) { padding: 0 18px; }
 .collection-dialog { position: relative; width: min(100%, 470px); padding: 30px; border: 1px solid #eeedf5; border-radius: 15px; background: #fff; box-shadow: 0 24px 70px rgba(31,30,55,.24); }
 .collection-dialog h2 { margin: 10px 0 22px; font: 700 22px "Manrope",sans-serif; }
 .collection-dialog .field { margin-bottom: 13px; }
@@ -367,7 +405,8 @@ button { cursor: pointer; }
   .topbar { top: 67px; height: 55px; padding: 0 18px; }
   .page-content { padding: 25px 18px 18px; }
   .welcome-row h1 { font-size: 22px; }
-  .welcome-row > .button { min-height: 35px; padding: 0 10px; font-size: 11px; }
+  .welcome-actions { gap: 6px; }
+  .welcome-actions > .button { min-height: 35px; padding: 0 10px; font-size: 11px; }
   .search-box { width: min(190px, 44vw); }
   .search-box kbd { display: none; }
   .file-grid { gap: 10px; }
@@ -375,6 +414,8 @@ button { cursor: pointer; }
   .pricing-section { margin-top: 22px; }
   .pricing-grid { grid-template-columns: 1fr; gap: 12px; }
   .plan-card { padding: 21px; }
+ .pdf-document-content { min-height: 38vh; padding: 24px; }
+ .pdf-image-source-row input[type="file"], .pdf-image-source-row select { width: min(100%, 260px); }
 }
 
 @media (max-width: 420px) {

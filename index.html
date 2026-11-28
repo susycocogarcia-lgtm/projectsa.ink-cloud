@@ -92,14 +92,15 @@
         <button id="how-to-close" class="icon-button how-to-close" type="button" aria-label="Close help">×</button>
         <span class="eyebrow">A QUICK START</span>
         <h2 id="how-to-title">How to use your cloud</h2>
-        <p class="how-to-intro">Four simple steps to get started with projectsa.ink cloud.</p>
+        <p class="how-to-intro">Five simple steps to get started with projectsa.ink cloud.</p>
         <ol class="how-to-steps">
           <li><span>1</span><div><strong>Create your account</strong><p>Sign up with your email and password. Adding a phone number is optional.</p></div></li>
           <li><span>2</span><div><strong>Add files</strong><p>Upload photos, videos, songs, or documents with the Add files button.</p></div></li>
-          <li><span>3</span><div><strong>Browse and preview</strong><p>Open a photo, video, or song; use its three-dot menu to pin, edit, download, or add it to a collection.</p></div></li>
-          <li><span>4</span><div><strong>Make a slideshow or memory</strong><p>Add photos and an optional uploaded song. Delete or download files to free storage space.</p></div></li>
+          <li><span>3</span><div><strong>Create and edit</strong><p>Use New file to make PDFs, images, or text files. Move photo captions, paint, insert computer or library images in PDFs, or edit text files.</p></div></li>
+          <li><span>4</span><div><strong>Browse and preview</strong><p>Open a photo, video, song, or PDF; use its three-dot menu to pin, edit, download, or add it to a collection.</p></div></li>
+          <li><span>5</span><div><strong>Make a slideshow or memory</strong><p>Add photos and an optional uploaded song. Delete or download files to free storage space.</p></div></li>
         </ol>
-        <p class="how-to-note">Your uploads stay private to your Supabase account. You have 100 MB total storage, with a 20 MB limit per photo.</p>
+        <p class="how-to-note">Your uploads stay private to your Supabase account. Your storage limit defaults to 20 MB, and photos are limited to 20 MB each.</p>
         <button id="how-to-done" class="button button-primary how-to-done" type="button">Got it</button>
       </section>
     </div>
@@ -151,10 +152,13 @@
               <h1 id="page-title">Good afternoon<span class="wave"> ✦</span></h1>
               <p id="page-description">Everything you love, all in one place.</p>
             </div>
-            <button id="upload-button" class="button button-primary" type="button">
-              <span class="upload-plus" aria-hidden="true">+</span> Add files
-            </button>
-            <button id="collection-create-button" class="button button-primary is-hidden" type="button">New collection</button>
+            <div class="welcome-actions">
+              <button id="create-file-button" class="button button-secondary" type="button">New file</button>
+              <button id="upload-button" class="button button-primary" type="button">
+                <span class="upload-plus" aria-hidden="true">+</span> Add files
+              </button>
+              <button id="collection-create-button" class="button button-primary is-hidden" type="button">New collection</button>
+            </div>
             <input id="file-input" class="is-hidden" type="file" multiple accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.txt">
           </section>
 
@@ -273,7 +277,9 @@
         </header>
         <div class="photo-editor-controls">
           <label>Text<input id="editor-text" type="text" maxlength="120" placeholder="Add a caption"></label>
-          <label>Text color<input id="editor-color" type="color" value="#ffffff"></label>
+          <label>Paint and text color<input id="editor-color" type="color" value="#ffffff"></label>
+          <label>Brush size<input id="editor-brush-size" type="range" min="1" max="100" value="20"><span id="editor-brush-size-value">20 px</span></label>
+          <button id="editor-brush" class="button button-secondary" type="button" aria-pressed="false">Brush</button>
           <label>Width<input id="editor-width" type="number" min="1" max="12000"></label>
           <label>Height<input id="editor-height" type="number" min="1" max="12000"></label>
           <button id="editor-resize" class="button button-secondary" type="button">Resize</button>
@@ -281,8 +287,83 @@
           <button id="editor-add-text" class="button button-secondary" type="button">Add text</button>
           <button id="editor-save" class="button button-primary" type="button">Save changes</button>
         </div>
-        <p class="editor-hint">Drag on the photo to select a crop area. Saving replaces the original file.</p>
+        <p id="editor-hint" class="editor-hint">Drag text to reposition it. Drag elsewhere to crop; turn on Brush to paint.</p>
         <canvas id="editor-canvas" class="editor-canvas"></canvas>
+      </section>
+    </div>
+    <div id="create-file-modal" class="modal-backdrop is-hidden" role="presentation">
+      <section class="collection-dialog file-creation-dialog" role="dialog" aria-modal="true" aria-labelledby="create-file-title">
+        <button id="create-file-close" class="icon-button how-to-close" type="button" aria-label="Close create-file menu">×</button>
+        <span class="eyebrow">YOUR LIBRARY</span>
+        <h2 id="create-file-title">Create a file</h2>
+        <form id="create-file-form">
+          <label class="field"><span>File name</span><input id="create-file-name" type="text" maxlength="100" required placeholder="My document"></label>
+          <label class="field"><span>File type</span>
+            <select id="create-file-type">
+              <option value="pdf">PDF</option>
+              <option value="png">PNG</option>
+              <option value="jpg">JPG</option>
+              <option value="jpeg">JPEG</option>
+              <option value="text">Text (.txt)</option>
+            </select>
+          </label>
+          <p id="create-file-message" class="form-message" role="status" aria-live="polite"></p>
+          <button class="button button-primary" type="submit">Continue</button>
+        </form>
+      </section>
+    </div>
+    <div id="text-editor-modal" class="modal-backdrop is-hidden" role="presentation">
+      <section class="editor-workspace-dialog" role="dialog" aria-modal="true" aria-labelledby="text-editor-title">
+        <header class="media-viewer-header">
+          <h2 id="text-editor-title">Text editor</h2>
+          <div class="media-viewer-actions">
+            <button id="text-editor-save" class="button button-primary" type="button">Save text file</button>
+            <button id="text-editor-close" class="icon-button" type="button" aria-label="Close text editor">×</button>
+          </div>
+        </header>
+        <label class="text-editor-label" for="text-editor-content">Plain text</label>
+        <textarea id="text-editor-content" class="text-editor-content" spellcheck="true" placeholder="Start typing..."></textarea>
+        <p id="text-editor-message" class="editor-hint" role="status" aria-live="polite"></p>
+      </section>
+    </div>
+    <div id="pdf-editor-modal" class="modal-backdrop is-hidden" role="presentation">
+      <section class="pdf-editor-dialog" role="dialog" aria-modal="true" aria-labelledby="pdf-editor-title">
+        <header class="media-viewer-header">
+          <h2 id="pdf-editor-title">Document editor</h2>
+          <div class="media-viewer-actions">
+            <button id="pdf-editor-save" class="button button-primary" type="button">Save PDF</button>
+            <button id="pdf-editor-close" class="icon-button" type="button" aria-label="Close document editor">×</button>
+          </div>
+        </header>
+        <div id="pdf-existing-preview" class="pdf-existing-preview is-hidden">
+          <iframe id="pdf-existing-preview-frame" title="Existing PDF preview"></iframe>
+        </div>
+        <section id="pdf-rich-editor" class="pdf-rich-editor">
+          <div class="document-format-toolbar" role="toolbar" aria-label="Document formatting">
+            <button type="button" data-document-command="bold" aria-label="Bold"><strong>B</strong></button>
+            <button type="button" data-document-command="italic" aria-label="Italic"><em>I</em></button>
+            <button type="button" data-document-command="underline" aria-label="Underline"><u>U</u></button>
+            <button type="button" data-document-command="insertUnorderedList" aria-label="Bulleted list">• List</button>
+          </div>
+          <div id="pdf-document-content" class="pdf-document-content" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Document content"></div>
+        </section>
+        <section class="pdf-image-tools" aria-label="Insert images into PDF">
+          <h3>Insert images</h3>
+          <div class="pdf-image-source-row">
+            <label>From your computer<input id="pdf-local-image" type="file" accept="image/*"></label>
+            <label>From your library<select id="pdf-library-image"><option value="">Choose an image</option></select></label>
+            <button id="pdf-add-image" class="button button-secondary" type="button">Add image</button>
+          </div>
+          <div id="pdf-image-queue" class="pdf-image-queue" aria-live="polite"></div>
+          <div class="pdf-placement-controls">
+            <label>Page<input id="pdf-image-page" type="number" min="1" value="1"></label>
+            <label>Left (%)<input id="pdf-image-x" type="number" min="0" max="100" value="10"></label>
+            <label>Top (%)<input id="pdf-image-y" type="number" min="0" max="100" value="10"></label>
+            <label>Width (%)<input id="pdf-image-width" type="number" min="1" max="100" value="35"></label>
+          </div>
+          <p class="pdf-editor-hint">Images are placed on the selected page at the chosen position. For a new PDF, write and format text above.</p>
+        </section>
+        <p id="pdf-editor-message" class="editor-hint" role="status" aria-live="polite"></p>
       </section>
     </div>
     <div id="collection-modal" class="modal-backdrop is-hidden" role="presentation">
@@ -308,6 +389,7 @@
       </section>
     </div>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

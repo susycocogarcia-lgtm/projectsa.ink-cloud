@@ -24,5 +24,7 @@ collections are saved in the account's Supabase database rows. Storage-limit
 rows are created automatically for existing and new accounts. After changing a
 limit in Table Editor, reload the dashboard to apply it. Songs must be uploaded
 as audio files before they can be attached to a slideshow or memory.
+The PDF and rich-text document editors use the pinned `pdf-lib` browser build
+from jsDelivr.
 Existing demo media entries are not migrated; the built-in how-to tutorial
 remains available in the app.

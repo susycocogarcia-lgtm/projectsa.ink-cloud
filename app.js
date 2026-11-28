@@ -35,6 +35,18 @@ const submitAuth = document.querySelector("#submit-auth");
 const fileGrid = document.querySelector("#file-grid");
 const emptyState = document.querySelector("#empty-state");
 const appNotification = document.querySelector("#app-notification");
+const createFileButton = document.querySelector("#create-file-button");
+const createFileModal = document.querySelector("#create-file-modal");
+const createFileForm = document.querySelector("#create-file-form");
+const createFileNameInput = document.querySelector("#create-file-name");
+const createFileTypeInput = document.querySelector("#create-file-type");
+const createFileMessage = document.querySelector("#create-file-message");
+const textEditorModal = document.querySelector("#text-editor-modal");
+const textEditorContent = document.querySelector("#text-editor-content");
+const textEditorMessage = document.querySelector("#text-editor-message");
+const pdfEditorModal = document.querySelector("#pdf-editor-modal");
+const pdfEditorContent = document.querySelector("#pdf-document-content");
+const pdfEditorMessage = document.querySelector("#pdf-editor-message");
 const uploadButton = document.querySelector("#upload-button");
 const fileInput = document.querySelector("#file-input");
 const storageUsage = document.querySelector("#storage-usage");
@@ -47,6 +59,10 @@ const mediaViewerDownload = document.querySelector("#media-viewer-download");
 const mediaViewerClose = document.querySelector("#media-viewer-close");
 const photoEditor = document.querySelector("#photo-editor");
 const editorCanvas = document.querySelector("#editor-canvas");
+const editorBrushButton = document.querySelector("#editor-brush");
+const editorBrushSizeInput = document.querySelector("#editor-brush-size");
+const editorBrushSizeValue = document.querySelector("#editor-brush-size-value");
+const editorHint = document.querySelector("#editor-hint");
 const collectionModal = document.querySelector("#collection-modal");
 const collectionForm = document.querySelector("#collection-form");
 const howToModal = document.querySelector("#how-to-modal");
@@ -70,9 +86,22 @@ let collections = [];
 let activeViewerFile = null;
 let activeCollection = null;
 let activeCollectionIndex = 0;
+let textEditorFile = null;
+let textEditorName = "";
+let pdfEditorFile = null;
+let pdfEditorName = "";
+let pdfEditorBytes = null;
+let pdfPendingImages = [];
 let collectionTimerId = 0;
 let collectionPlaying = false;
 let editorFile = null;
+let editorBrushEnabled = false;
+let editorDrawing = false;
+let editorBrushLastPoint = null;
+let editorTextLayers = [];
+let selectedEditorTextLayer = null;
+let editorDraggingText = null;
+let editorTextDragOffset = { x: 0, y: 0 };
 let cropStart = null;
 let cropSelection = null;
 let pendingCollectionFile = null;
@@ -190,7 +219,8 @@ async function loadStorageFiles(userId) {
     const previews = page.filter((item) => {
       const fileName = getStorageFileName(item.name);
       const mimeType = getMimeType(fileName, item.metadata);
-      return mimeType.startsWith("image/") || mimeType.startsWith("video/") || mimeType.startsWith("audio/");
+      return mimeType.startsWith("image/") || mimeType.startsWith("video/") || mimeType.startsWith("audio/")
+        || mimeType === "application/pdf" || getFileExtension(fileName) === "PDF";
     });
     const previewUrls = new Map();
 
@@ -400,10 +430,16 @@ function setAuthMode(signup) {
 
 function fileActionsMarkup(file) {
   const index = files.indexOf(file);
-  const media = file.tutorial || ["image", "video", "audio"].includes(file.type);
+  const isPdf = file.type === "document" && (file.mimeType === "application/pdf" || file.extension === "PDF");
+  const isTextFile = file.type === "document" && file.extension === "TXT";
+  const media = file.tutorial || ["image", "video", "audio"].includes(file.type) || isPdf;
   const canEditImage = file.type === "image" && ["image/jpeg", "image/png"].includes(file.mimeType);
   const menuItems = [
     media ? `<button type="button" data-file-action="open" data-file-index="${index}">Open</button>` : "",
+    isPdf && file.storagePath
+      ? `<button type="button" data-file-action="edit-pdf" data-file-index="${index}">Edit PDF</button>` : "",
+    isTextFile && file.storagePath
+      ? `<button type="button" data-file-action="edit-text" data-file-index="${index}">Edit text</button>` : "",
     file.storagePath && canEditImage
       ? `<button type="button" data-file-action="edit" data-file-index="${index}">Edit photo</button>` : "",
     file.storagePath
@@ -443,12 +479,14 @@ function fileCardMarkup(file) {
   if (file.type === "document") {
     const rawExtension = (file.extension || "FILE").toLowerCase();
     const extension = ["pdf", "doc", "docx", "txt"].includes(rawExtension) ? rawExtension : "file";
+    const preview = `<span class="file-type-badge">${escapeHtml(typeLabel)}</span>
+      <span class="document-sheet" aria-hidden="true"><span></span><span></span><span></span><span></span></span>`;
+    const previewMarkup = extension === "pdf"
+      ? `<button class="file-open-button preview-document document-${extension}" data-open-file="${index}" type="button" aria-label="Open ${escapeHtml(file.title)}">${preview}</button>`
+      : `<div class="preview-document document-${extension}">${preview}</div>`;
     return `<article class="file-card">
       ${fileActionsMarkup(file)}
-      <div class="preview-document document-${extension}">
-        <span class="file-type-badge">${escapeHtml(typeLabel)}</span>
-        <div class="document-sheet" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
-      </div>
+      ${previewMarkup}
       <div class="file-info">
         <p class="file-title" title="${escapeHtml(file.title)}">${escapeHtml(file.title)}</p>
         <div class="file-meta"><span>${escapeHtml(file.size)}</span><span>${escapeHtml(file.date)}</span></div>
@@ -899,6 +937,12 @@ function openFileViewer(file) {
     mediaViewerContent.innerHTML = `<video src="${escapeHtml(file.objectUrl)}" controls autoplay playsinline></video>`;
   } else if (file.type === "audio" && file.objectUrl) {
     mediaViewerContent.innerHTML = `<audio src="${escapeHtml(file.objectUrl)}" controls autoplay></audio>`;
+  } else if (file.type === "document"
+    && (file.mimeType === "application/pdf" || file.extension === "PDF")
+    && file.objectUrl) {
+    const signedUrl = escapeHtml(file.objectUrl);
+    mediaViewerContent.innerHTML = `<iframe class="pdf-viewer" src="${signedUrl}" title="PDF preview: ${escapeHtml(file.title)}"></iframe>
+      <a class="pdf-viewer-open" href="${signedUrl}" target="_blank" rel="noopener">Open PDF in a new tab</a>`;
   } else {
     mediaViewerContent.innerHTML = '<p class="media-viewer-message">A private preview is not available for this file.</p>';
   }
@@ -940,6 +984,393 @@ function downloadFile(file) {
     .catch((error) => {
       showNotification(`Could not download "${file.title}": ${error.message || "Storage request failed."}`);
     });
+}
+
+function makeFileName(name, extension) {
+  const base = name.trim()
+    .replace(/\.(pdf|png|jpe?g|txt)$/i, "")
+    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_")
+    .replace(/[. ]+$/, "");
+  if (!base) throw new Error("Enter a file name.");
+  return `${base}.${extension}`;
+}
+
+async function saveCloudFile(blob, fileName, existingFile, contentType) {
+  if (!signedInUserId || !supabaseClient) throw new Error("Sign in before saving files.");
+  const previousSize = existingFile ? existingFile.sizeBytes : 0;
+  if (storageUsedBytes - previousSize + blob.size > accountQuotaBytes) {
+    throw new Error(`This file would exceed your ${formatAccountQuota(accountQuotaBytes)} account storage limit.`);
+  }
+
+  const path = existingFile
+    ? existingFile.storagePath
+    : `${signedInUserId}/${window.crypto.randomUUID()}--${encodeURIComponent(fileName)}`;
+  const { error } = await supabaseClient.storage.from(storageBucket).upload(path, blob, {
+    contentType,
+    upsert: Boolean(existingFile)
+  });
+  if (error) throw error;
+
+  try {
+    await loadStorageFiles(signedInUserId);
+  } catch (error) {
+    throw new Error(`"${fileName}" was saved, but the library could not refresh: ${error.message || "Storage request failed."}`);
+  }
+  const savedFile = files.find((file) => file.storagePath === path);
+  if (!savedFile) throw new Error(`"${fileName}" was saved, but it could not be found in the refreshed library.`);
+  return savedFile;
+}
+
+function openTextEditor(fileName, content, existingFile) {
+  textEditorFile = existingFile || null;
+  textEditorName = fileName;
+  document.querySelector("#text-editor-title").textContent = `Text editor · ${fileName}`;
+  textEditorContent.value = content;
+  textEditorMessage.textContent = "";
+  textEditorModal.classList.add("media-modal");
+  textEditorModal.classList.remove("is-hidden");
+  textEditorContent.focus();
+}
+
+async function openExistingTextFile(file) {
+  try {
+    const { data, error } = await supabaseClient.storage.from(storageBucket).download(file.storagePath);
+    if (error) throw error;
+    if (!data) throw new Error("The text file download returned no content.");
+    openTextEditor(file.title, await data.text(), file);
+  } catch (error) {
+    showNotification(`Could not open "${file.title}": ${error.message || "Storage request failed."}`);
+  }
+}
+
+function closeTextEditor() {
+  textEditorModal.classList.add("is-hidden");
+  textEditorFile = null;
+  textEditorName = "";
+}
+
+async function saveTextEditor() {
+  const saveButton = document.querySelector("#text-editor-save");
+  saveButton.disabled = true;
+  textEditorMessage.textContent = "Saving text file…";
+  try {
+    const blob = new Blob([textEditorContent.value], { type: "text/plain;charset=utf-8" });
+    const savedFile = await saveCloudFile(blob, textEditorName, textEditorFile, "text/plain");
+    closeTextEditor();
+    showNotification(`Saved "${savedFile.title}".`);
+  } catch (error) {
+    textEditorMessage.textContent = error.message || "Could not save this text file.";
+  } finally {
+    saveButton.disabled = false;
+  }
+}
+
+function setPdfEditorMessage(message) {
+  pdfEditorMessage.textContent = message;
+}
+
+function refreshPdfLibraryImages() {
+  const select = document.querySelector("#pdf-library-image");
+  select.innerHTML = '<option value="">Choose an image</option>' + files
+    .filter((file) => file.type === "image" && file.storagePath)
+    .map((file) => `<option value="${escapeHtml(file.storagePath)}">${escapeHtml(file.title)}</option>`)
+    .join("");
+}
+
+function renderPdfImageQueue() {
+  const queue = document.querySelector("#pdf-image-queue");
+  queue.innerHTML = pdfPendingImages.length
+    ? pdfPendingImages.map((item, index) => `<span class="pdf-image-queue-item">
+        ${escapeHtml(item.name)} · page ${item.placement.page}
+        <button type="button" data-remove-pdf-image="${index}" aria-label="Remove ${escapeHtml(item.name)}">×</button>
+      </span>`).join("")
+    : '<span class="pdf-editor-hint">No images added yet.</span>';
+}
+
+function resetPdfEditor(fileName, existingFile) {
+  pdfEditorFile = existingFile || null;
+  pdfEditorName = fileName;
+  pdfEditorBytes = null;
+  pdfPendingImages = [];
+  pdfEditorContent.innerHTML = "";
+  document.querySelector("#pdf-image-page").value = "1";
+  document.querySelector("#pdf-image-page").removeAttribute("max");
+  if (existingFile) document.querySelector("#pdf-image-page").max = "1";
+  document.querySelector("#pdf-image-x").value = "10";
+  document.querySelector("#pdf-image-y").value = "10";
+  document.querySelector("#pdf-image-width").value = "35";
+  document.querySelector("#pdf-local-image").value = "";
+  refreshPdfLibraryImages();
+  renderPdfImageQueue();
+  setPdfEditorMessage("");
+  document.querySelector("#pdf-editor-title").textContent = existingFile
+    ? `Edit PDF · ${fileName}` : `Document editor · ${fileName}`;
+}
+
+function openNewPdfEditor(fileName) {
+  if (!window.PDFLib) {
+    showNotification("The PDF editor could not load. Check your internet connection and refresh the page.");
+    return;
+  }
+  resetPdfEditor(fileName, null);
+  document.querySelector("#pdf-existing-preview").classList.add("is-hidden");
+  document.querySelector("#pdf-existing-preview-frame").removeAttribute("src");
+  document.querySelector("#pdf-rich-editor").classList.remove("is-hidden");
+  pdfEditorModal.classList.add("media-modal");
+  pdfEditorModal.classList.remove("is-hidden");
+  pdfEditorContent.focus();
+}
+
+async function openExistingPdfEditor(file) {
+  if (!window.PDFLib) {
+    showNotification("The PDF editor could not load. Check your internet connection and refresh the page.");
+    return;
+  }
+  try {
+    const { data, error } = await supabaseClient.storage.from(storageBucket).download(file.storagePath);
+    if (error) throw error;
+    if (!data) throw new Error("The PDF download returned no content.");
+    resetPdfEditor(file.title, file);
+    pdfEditorBytes = new Uint8Array(await data.arrayBuffer());
+    const pdfDocument = await window.PDFLib.PDFDocument.load(pdfEditorBytes);
+    document.querySelector("#pdf-image-page").max = String(Math.max(1, pdfDocument.getPageCount()));
+    document.querySelector("#pdf-existing-preview-frame").src = file.objectUrl || "";
+    document.querySelector("#pdf-existing-preview").classList.remove("is-hidden");
+    document.querySelector("#pdf-rich-editor").classList.add("is-hidden");
+    pdfEditorModal.classList.add("media-modal");
+    pdfEditorModal.classList.remove("is-hidden");
+  } catch (error) {
+    showNotification(`Could not open "${file.title}" in the PDF editor: ${error.message || "PDF request failed."}`);
+  }
+}
+
+function closePdfEditor() {
+  pdfEditorModal.classList.add("is-hidden");
+  document.querySelector("#pdf-existing-preview-frame").removeAttribute("src");
+  pdfEditorFile = null;
+  pdfEditorName = "";
+  pdfEditorBytes = null;
+  pdfPendingImages = [];
+}
+
+function getPdfPlacementFromInputs() {
+  const placement = {
+    page: Number(document.querySelector("#pdf-image-page").value),
+    xPercent: Number(document.querySelector("#pdf-image-x").value),
+    topPercent: Number(document.querySelector("#pdf-image-y").value),
+    widthPercent: Number(document.querySelector("#pdf-image-width").value)
+  };
+  if (!Number.isInteger(placement.page) || placement.page < 1
+    || !Number.isFinite(placement.xPercent) || placement.xPercent < 0 || placement.xPercent > 100
+    || !Number.isFinite(placement.topPercent) || placement.topPercent < 0 || placement.topPercent > 100
+    || !Number.isFinite(placement.widthPercent) || placement.widthPercent <= 0 || placement.widthPercent > 100) {
+    throw new Error("Enter a valid page and image position. Percent values must be between 0 and 100.");
+  }
+  return placement;
+}
+
+function addPdfImageToQueue() {
+  try {
+    const localInput = document.querySelector("#pdf-local-image");
+    const librarySelect = document.querySelector("#pdf-library-image");
+    const placement = getPdfPlacementFromInputs();
+    const localFile = localInput.files && localInput.files[0];
+    if (localFile) {
+      if (!localFile.type.startsWith("image/")) throw new Error("Choose a supported image file.");
+      pdfPendingImages.push({ kind: "local", file: localFile, name: localFile.name, placement });
+      localInput.value = "";
+    } else if (librarySelect.value) {
+      const file = files.find((item) => item.storagePath === librarySelect.value);
+      if (!file) throw new Error("That library image is no longer available.");
+      pdfPendingImages.push({ kind: "library", file, name: file.title, placement });
+      librarySelect.value = "";
+    } else {
+      throw new Error("Choose an image from your computer or library first.");
+    }
+    renderPdfImageQueue();
+    setPdfEditorMessage("");
+  } catch (error) {
+    setPdfEditorMessage(error.message || "Could not add that image.");
+  }
+}
+
+function collectDocumentTextRuns(root) {
+  const runs = [];
+  const blockTags = new Set(["DIV", "P", "LI", "H1", "H2", "H3"]);
+  const lastRun = () => runs.length ? runs[runs.length - 1] : null;
+  const appendNewline = (style) => {
+    if (!lastRun() || !lastRun().text.endsWith("\n")) runs.push({ text: "\n", ...style });
+  };
+
+  function visit(node, style) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      if (node.nodeValue) runs.push({ text: node.nodeValue.replace(/\r/g, ""), ...style });
+      return;
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
+    const tag = node.tagName;
+    if (tag === "BR") {
+      appendNewline(style);
+      return;
+    }
+    const isBlock = blockTags.has(tag);
+    if (isBlock && runs.length) appendNewline(style);
+    const childStyle = {
+      bold: style.bold || tag === "B" || tag === "STRONG",
+      italic: style.italic || tag === "I" || tag === "EM",
+      underline: style.underline || tag === "U"
+    };
+    if (tag === "LI") runs.push({ text: "- ", ...childStyle });
+    Array.from(node.childNodes).forEach((child) => visit(child, childStyle));
+    if (isBlock) appendNewline(childStyle);
+  }
+
+  Array.from(root.childNodes).forEach((node) => visit(node, { bold: false, italic: false, underline: false }));
+  return runs;
+}
+
+async function addDocumentTextToPdf(pdfDocument) {
+  const { StandardFonts } = window.PDFLib;
+  const fonts = {
+    regular: await pdfDocument.embedFont(StandardFonts.Helvetica),
+    bold: await pdfDocument.embedFont(StandardFonts.HelveticaBold),
+    italic: await pdfDocument.embedFont(StandardFonts.HelveticaOblique),
+    boldItalic: await pdfDocument.embedFont(StandardFonts.HelveticaBoldOblique)
+  };
+  const pageSize = [595.28, 841.89];
+  const margin = 54;
+  const fontSize = 12;
+  const lineHeight = 18;
+  let page = pdfDocument.addPage(pageSize);
+  let x = margin;
+  let y = page.getHeight() - margin - fontSize;
+  let lineHasText = false;
+  const fontForStyle = (style) => style.bold
+    ? style.italic ? fonts.boldItalic : fonts.bold
+    : style.italic ? fonts.italic : fonts.regular;
+  const nextLine = () => {
+    x = margin;
+    y -= lineHeight;
+    lineHasText = false;
+    if (y < margin) {
+      page = pdfDocument.addPage(pageSize);
+      y = page.getHeight() - margin - fontSize;
+    }
+  };
+  const runs = collectDocumentTextRuns(pdfEditorContent);
+
+  for (const run of runs) {
+    const font = fontForStyle(run);
+    const pieces = run.text.match(/\n|[^\S\n]+|[^\s]+/g) || [];
+    for (const piece of pieces) {
+      if (piece === "\n") {
+        nextLine();
+        continue;
+      }
+      if (/^\s+$/.test(piece) && !lineHasText) continue;
+      const pieceWidth = font.widthOfTextAtSize(piece, fontSize);
+      const maxX = page.getWidth() - margin;
+      if (lineHasText && x + pieceWidth > maxX) nextLine();
+      const drawable = piece.trim() ? piece : " ";
+      const drawableWidth = font.widthOfTextAtSize(drawable, fontSize);
+      page.drawText(drawable, { x, y, size: fontSize, font });
+      if (run.underline && drawable.trim()) {
+        page.drawLine({
+          start: { x, y: y - 2 },
+          end: { x: x + drawableWidth, y: y - 2 },
+          thickness: 0.6
+        });
+      }
+      x += drawableWidth;
+      if (piece.trim()) lineHasText = true;
+    }
+  }
+}
+
+async function getPdfImageBlob(item) {
+  if (item.kind === "local") return item.file;
+  const { data, error } = await supabaseClient.storage.from(storageBucket).download(item.file.storagePath);
+  if (error) throw error;
+  if (!data) throw new Error(`Could not download "${item.name}" from the library.`);
+  return data;
+}
+
+async function embedPdfImage(pdfDocument, item) {
+  let blob = await getPdfImageBlob(item);
+  let mimeType = (blob.type || "").toLowerCase();
+  if (mimeType !== "image/png" && mimeType !== "image/jpeg") {
+    const bitmap = await createImageBitmap(blob);
+    const canvas = document.createElement("canvas");
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    canvas.getContext("2d").drawImage(bitmap, 0, 0);
+    bitmap.close();
+    blob = await new Promise((resolve, reject) => {
+      canvas.toBlob((result) => result ? resolve(result) : reject(new Error(`Could not convert "${item.name}" to a PDF-compatible image.`)), "image/png");
+    });
+    mimeType = "image/png";
+  }
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  return mimeType === "image/png"
+    ? pdfDocument.embedPng(bytes)
+    : pdfDocument.embedJpg(bytes);
+}
+
+async function savePdfEditor() {
+  const saveButton = document.querySelector("#pdf-editor-save");
+  saveButton.disabled = true;
+  setPdfEditorMessage("Preparing PDF…");
+  try {
+    if (!window.PDFLib) throw new Error("The PDF library is unavailable. Refresh the page and try again.");
+    const { PDFDocument } = window.PDFLib;
+    const pdfDocument = pdfEditorFile
+      ? await PDFDocument.load(pdfEditorBytes)
+      : await PDFDocument.create();
+    if (!pdfEditorFile) await addDocumentTextToPdf(pdfDocument);
+    if (!pdfDocument.getPageCount()) pdfDocument.addPage([595.28, 841.89]);
+
+    for (const item of pdfPendingImages) {
+      const { page: pageNumber, xPercent, topPercent, widthPercent } = item.placement;
+      if (pageNumber > pdfDocument.getPageCount()) {
+        throw new Error(`Page ${pageNumber} does not exist in this PDF.`);
+      }
+      const page = pdfDocument.getPage(pageNumber - 1);
+      const image = await embedPdfImage(pdfDocument, item);
+      const width = page.getWidth() * widthPercent / 100;
+      const height = width * image.height / image.width;
+      const x = page.getWidth() * xPercent / 100;
+      const y = page.getHeight() - page.getHeight() * topPercent / 100 - height;
+      if (x + width > page.getWidth() || y < 0) {
+        throw new Error(`"${item.name}" does not fit on page ${pageNumber} at the selected position.`);
+      }
+      page.drawImage(image, { x, y, width, height });
+    }
+
+    const bytes = await pdfDocument.save();
+    const blob = new Blob([bytes], { type: "application/pdf" });
+    const savedFile = await saveCloudFile(blob, pdfEditorName, pdfEditorFile, "application/pdf");
+    closePdfEditor();
+    showNotification(`Saved "${savedFile.title}".`);
+    openFileViewer(savedFile);
+  } catch (error) {
+    setPdfEditorMessage(error.message || "Could not save this PDF.");
+  } finally {
+    saveButton.disabled = false;
+  }
+}
+
+async function createBlankImageFile(fileName, format) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1200;
+  canvas.height = 900;
+  const context = canvas.getContext("2d");
+  context.fillStyle = "#ffffff";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  const mimeType = format === "png" ? "image/png" : "image/jpeg";
+  const blob = await new Promise((resolve, reject) => {
+    canvas.toBlob((result) => result ? resolve(result) : reject(new Error("Could not create the image file.")), mimeType, 0.92);
+  });
+  return saveCloudFile(blob, fileName, null, mimeType);
 }
 
 async function setFilePinned(file) {
@@ -1153,9 +1584,34 @@ function setEditorBase() {
   editorBaseCanvas.width = editorCanvas.width;
   editorBaseCanvas.height = editorCanvas.height;
   editorBaseCanvas.getContext("2d").drawImage(editorCanvas, 0, 0);
+  editorTextLayers = [];
+  selectedEditorTextLayer = null;
+  editorDraggingText = null;
+  editorCanvas.classList.remove("is-text-movable");
   cropSelection = null;
   document.querySelector("#editor-width").value = String(editorCanvas.width);
   document.querySelector("#editor-height").value = String(editorCanvas.height);
+}
+
+function drawEditorTextLayer(context, layer, showSelection) {
+  context.save();
+  context.fillStyle = layer.color;
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.font = `bold ${layer.fontSize}px sans-serif`;
+  context.shadowColor = "rgba(0,0,0,.65)";
+  context.shadowBlur = 5;
+  context.fillText(layer.text, layer.x, layer.y, editorCanvas.width * 0.9);
+  if (showSelection) {
+    const textWidth = Math.min(editorCanvas.width * 0.9, context.measureText(layer.text).width);
+    const textHeight = layer.fontSize * 1.4;
+    context.shadowBlur = 0;
+    context.strokeStyle = "#fff";
+    context.lineWidth = Math.max(1, editorCanvas.width / 1000);
+    context.setLineDash([6, 4]);
+    context.strokeRect(layer.x - textWidth / 2 - 5, layer.y - textHeight / 2 - 4, textWidth + 10, textHeight + 8);
+  }
+  context.restore();
 }
 
 function drawEditorSelection() {
@@ -1163,6 +1619,9 @@ function drawEditorSelection() {
   const context = editorCanvas.getContext("2d");
   context.clearRect(0, 0, editorCanvas.width, editorCanvas.height);
   context.drawImage(editorBaseCanvas, 0, 0);
+  editorTextLayers.forEach((layer) => {
+    drawEditorTextLayer(context, layer, layer === selectedEditorTextLayer);
+  });
   if (cropSelection) {
     context.save();
     context.strokeStyle = "#fff";
@@ -1171,6 +1630,90 @@ function drawEditorSelection() {
     context.strokeRect(cropSelection.x, cropSelection.y, cropSelection.width, cropSelection.height);
     context.restore();
   }
+  editorCanvas.classList.toggle("is-text-movable", Boolean(selectedEditorTextLayer) && !editorBrushEnabled);
+}
+
+function commitEditorTextLayers() {
+  if (!editorBaseCanvas || !editorTextLayers.length) return;
+  const context = editorBaseCanvas.getContext("2d");
+  editorTextLayers.forEach((layer) => drawEditorTextLayer(context, layer, false));
+  editorTextLayers = [];
+  selectedEditorTextLayer = null;
+  editorDraggingText = null;
+  drawEditorSelection();
+}
+
+function findEditorTextLayer(point) {
+  const context = editorCanvas.getContext("2d");
+  for (let index = editorTextLayers.length - 1; index >= 0; index -= 1) {
+    const layer = editorTextLayers[index];
+    context.font = `bold ${layer.fontSize}px sans-serif`;
+    const textWidth = Math.min(editorCanvas.width * 0.9, context.measureText(layer.text).width);
+    const textHeight = layer.fontSize * 1.4;
+    if (point.x >= layer.x - textWidth / 2 - 5 && point.x <= layer.x + textWidth / 2 + 5
+      && point.y >= layer.y - textHeight / 2 - 4 && point.y <= layer.y + textHeight / 2 + 4) {
+      return layer;
+    }
+  }
+  return null;
+}
+
+function setEditorBrushMode(enabled) {
+  if (enabled) commitEditorTextLayers();
+  editorBrushEnabled = enabled;
+  editorBrushButton.classList.toggle("is-active", enabled);
+  editorBrushButton.setAttribute("aria-pressed", String(enabled));
+  editorCanvas.classList.toggle("is-brush-active", enabled);
+  editorHint.textContent = enabled
+    ? "Brush is on. Drag to paint; turn it off to move text or select a crop area."
+    : "Drag text to reposition it. Drag elsewhere to crop; turn on Brush to paint.";
+  editorDrawing = false;
+  editorBrushLastPoint = null;
+  cropStart = null;
+  if (enabled && editorBaseCanvas) {
+    cropSelection = null;
+    drawEditorSelection();
+  }
+}
+
+function getEditorPointerPosition(event) {
+  const bounds = editorCanvas.getBoundingClientRect();
+  return {
+    x: (event.clientX - bounds.left) * editorCanvas.width / bounds.width,
+    y: (event.clientY - bounds.top) * editorCanvas.height / bounds.height
+  };
+}
+
+function drawEditorBrush(point) {
+  const context = editorCanvas.getContext("2d");
+  const brushSize = Math.max(1, Number(editorBrushSizeInput.value) || 1);
+  context.strokeStyle = document.querySelector("#editor-color").value;
+  context.fillStyle = context.strokeStyle;
+  context.lineWidth = brushSize;
+  context.lineCap = "round";
+  context.lineJoin = "round";
+
+  if (!editorBrushLastPoint) {
+    context.beginPath();
+    context.arc(point.x, point.y, brushSize / 2, 0, Math.PI * 2);
+    context.fill();
+  } else {
+    context.beginPath();
+    context.moveTo(editorBrushLastPoint.x, editorBrushLastPoint.y);
+    context.lineTo(point.x, point.y);
+    context.stroke();
+  }
+  editorBrushLastPoint = point;
+}
+
+function finishEditorPointer() {
+  if (editorDrawing) {
+    editorDrawing = false;
+    editorBrushLastPoint = null;
+    setEditorBase();
+  }
+  editorDraggingText = null;
+  cropStart = null;
 }
 
 async function openPhotoEditor(file) {
@@ -1179,6 +1722,8 @@ async function openPhotoEditor(file) {
     return;
   }
   editorFile = file;
+  editorTextLayers = [];
+  selectedEditorTextLayer = null;
   cropSelection = null;
   const image = new Image();
   image.crossOrigin = "anonymous";
@@ -1187,6 +1732,7 @@ async function openPhotoEditor(file) {
     editorCanvas.height = image.naturalHeight;
     editorCanvas.getContext("2d").drawImage(image, 0, 0);
     setEditorBase();
+    setEditorBrushMode(false);
     photoEditor.classList.add("media-modal");
     photoEditor.classList.remove("is-hidden");
     document.querySelector("#editor-text").value = "";
@@ -1200,7 +1746,11 @@ function closePhotoEditor() {
   photoEditor.classList.add("is-hidden");
   editorFile = null;
   editorBaseCanvas = null;
+  editorTextLayers = [];
+  selectedEditorTextLayer = null;
+  editorDraggingText = null;
   cropSelection = null;
+  setEditorBrushMode(false);
 }
 
 function cropEditorCanvas() {
@@ -1208,6 +1758,7 @@ function cropEditorCanvas() {
     showNotification("Drag across the photo to choose a crop area first.");
     return;
   }
+  commitEditorTextLayers();
   const x = Math.max(0, Math.floor(cropSelection.x));
   const y = Math.max(0, Math.floor(cropSelection.y));
   const width = Math.min(editorBaseCanvas.width - x, Math.floor(cropSelection.width));
@@ -1226,6 +1777,7 @@ function resizeEditorCanvas() {
     showNotification("Enter a smaller width and height than the current photo.");
     return;
   }
+  commitEditorTextLayers();
   const resized = document.createElement("canvas");
   resized.width = width;
   resized.height = height;
@@ -1239,21 +1791,23 @@ function resizeEditorCanvas() {
 function addEditorText() {
   const text = document.querySelector("#editor-text").value.trim();
   if (!text || !editorBaseCanvas) return;
-  editorCanvas.width = editorBaseCanvas.width;
-  editorCanvas.height = editorBaseCanvas.height;
-  const context = editorCanvas.getContext("2d");
-  context.drawImage(editorBaseCanvas, 0, 0);
-  context.fillStyle = document.querySelector("#editor-color").value;
-  context.textAlign = "center";
-  context.font = `bold ${Math.max(20, Math.round(editorCanvas.width / 22))}px sans-serif`;
-  context.shadowColor = "rgba(0,0,0,.65)";
-  context.shadowBlur = 5;
-  context.fillText(text, editorCanvas.width / 2, editorCanvas.height - Math.max(24, editorCanvas.height / 18), editorCanvas.width * 0.9);
-  setEditorBase();
+  const fontSize = Math.max(20, Math.round(editorCanvas.width / 22));
+  const layer = {
+    text,
+    color: document.querySelector("#editor-color").value,
+    fontSize,
+    x: editorCanvas.width / 2,
+    y: editorCanvas.height - Math.max(24, editorCanvas.height / 18)
+  };
+  editorTextLayers.push(layer);
+  selectedEditorTextLayer = layer;
+  cropSelection = null;
+  drawEditorSelection();
 }
 
 async function savePhotoEdits() {
   if (!editorFile || !editorBaseCanvas) return;
+  commitEditorTextLayers();
   const mimeType = editorFile.mimeType === "image/png" ? "image/png" : "image/jpeg";
   const saveButton = document.querySelector("#editor-save");
   saveButton.disabled = true;
@@ -1324,6 +1878,7 @@ function updateView(view) {
   const createCollectionButton = document.querySelector("#collection-create-button");
   createCollectionButton.classList.toggle("is-hidden", view !== "slideshows" && view !== "memories");
   createCollectionButton.textContent = view === "memories" ? "New memory" : "New slideshow";
+  createFileButton.classList.toggle("is-hidden", isPricing || view === "slideshows" || view === "memories");
   if (isPricing) stopTutorialPlayback();
   else renderFiles();
 }
@@ -1506,6 +2061,9 @@ document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
   if (!photoEditor.classList.contains("is-hidden")) closePhotoEditor();
   else if (!mediaViewer.classList.contains("is-hidden")) closeMediaViewer();
+  else if (!pdfEditorModal.classList.contains("is-hidden")) closePdfEditor();
+  else if (!textEditorModal.classList.contains("is-hidden")) closeTextEditor();
+  else if (!createFileModal.classList.contains("is-hidden")) createFileModal.classList.add("is-hidden");
   else if (!collectionModal.classList.contains("is-hidden")) collectionModal.classList.add("is-hidden");
   else if (!howToModal.classList.contains("is-hidden")) closeHowTo();
 });
@@ -1561,6 +2119,8 @@ fileGrid.addEventListener("click", async (event) => {
     const action = actionButton.dataset.fileAction;
     actionButton.closest("details").open = false;
     if (action === "open") openFileViewer(file);
+    else if (action === "edit-pdf") await openExistingPdfEditor(file);
+    else if (action === "edit-text") await openExistingTextFile(file);
     else if (action === "edit") openPhotoEditor(file);
     else if (action === "pin") await setFilePinned(file);
     else if (action === "slideshow") openCollectionForm("slideshow", file);
@@ -1667,16 +2227,52 @@ document.querySelector("#editor-crop").addEventListener("click", cropEditorCanva
 document.querySelector("#editor-resize").addEventListener("click", resizeEditorCanvas);
 document.querySelector("#editor-add-text").addEventListener("click", addEditorText);
 document.querySelector("#editor-save").addEventListener("click", savePhotoEdits);
+editorBrushButton.addEventListener("click", () => setEditorBrushMode(!editorBrushEnabled));
+editorBrushSizeInput.addEventListener("input", () => {
+  editorBrushSizeValue.textContent = `${editorBrushSizeInput.value} px`;
+});
 editorCanvas.addEventListener("pointerdown", (event) => {
-  const bounds = editorCanvas.getBoundingClientRect();
-  cropStart = {
-    x: (event.clientX - bounds.left) * editorCanvas.width / bounds.width,
-    y: (event.clientY - bounds.top) * editorCanvas.height / bounds.height
-  };
+  if (editorBrushEnabled) {
+    editorBrushLastPoint = null;
+    editorDrawing = true;
+    editorCanvas.setPointerCapture(event.pointerId);
+    drawEditorBrush(getEditorPointerPosition(event));
+    event.preventDefault();
+    return;
+  }
+  const point = getEditorPointerPosition(event);
+  const textLayer = findEditorTextLayer(point);
+  if (textLayer) {
+    selectedEditorTextLayer = textLayer;
+    editorDraggingText = textLayer;
+    editorTextDragOffset = { x: point.x - textLayer.x, y: point.y - textLayer.y };
+    cropSelection = null;
+    editorCanvas.setPointerCapture(event.pointerId);
+    drawEditorSelection();
+    return;
+  }
+  selectedEditorTextLayer = null;
+  cropStart = point;
   cropSelection = { x: cropStart.x, y: cropStart.y, width: 0, height: 0 };
   editorCanvas.setPointerCapture(event.pointerId);
 });
 editorCanvas.addEventListener("pointermove", (event) => {
+  if (editorDrawing) {
+    drawEditorBrush(getEditorPointerPosition(event));
+    return;
+  }
+  if (editorDraggingText) {
+    const point = getEditorPointerPosition(event);
+    const context = editorCanvas.getContext("2d");
+    context.font = `bold ${editorDraggingText.fontSize}px sans-serif`;
+    const textWidth = Math.min(editorCanvas.width * 0.9, context.measureText(editorDraggingText.text).width);
+    const halfWidth = Math.min(editorCanvas.width / 2, textWidth / 2);
+    editorDraggingText.x = Math.max(halfWidth, Math.min(editorCanvas.width - halfWidth, point.x - editorTextDragOffset.x));
+    editorDraggingText.y = Math.max(editorDraggingText.fontSize / 2,
+      Math.min(editorCanvas.height - editorDraggingText.fontSize / 2, point.y - editorTextDragOffset.y));
+    drawEditorSelection();
+    return;
+  }
   if (!cropStart) return;
   const bounds = editorCanvas.getBoundingClientRect();
   const x = (event.clientX - bounds.left) * editorCanvas.width / bounds.width;
@@ -1689,8 +2285,78 @@ editorCanvas.addEventListener("pointermove", (event) => {
   };
   drawEditorSelection();
 });
-editorCanvas.addEventListener("pointerup", () => { cropStart = null; });
-editorCanvas.addEventListener("pointercancel", () => { cropStart = null; });
+editorCanvas.addEventListener("pointerup", finishEditorPointer);
+editorCanvas.addEventListener("pointercancel", finishEditorPointer);
+
+createFileButton.addEventListener("click", () => {
+  createFileMessage.textContent = "";
+  createFileNameInput.value = "";
+  createFileTypeInput.value = "pdf";
+  createFileModal.classList.add("media-modal");
+  createFileModal.classList.remove("is-hidden");
+  createFileNameInput.focus();
+});
+document.querySelector("#create-file-close").addEventListener("click", () => {
+  createFileModal.classList.add("is-hidden");
+});
+createFileModal.addEventListener("click", (event) => {
+  if (event.target === createFileModal) createFileModal.classList.add("is-hidden");
+});
+createFileForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const submitButton = createFileForm.querySelector('button[type="submit"]');
+  submitButton.disabled = true;
+  createFileMessage.textContent = "";
+  try {
+    const format = createFileTypeInput.value;
+    const extension = format === "text" ? "txt" : format;
+    const fileName = makeFileName(createFileNameInput.value, extension);
+    if (format === "pdf") {
+      if (!window.PDFLib) throw new Error("The PDF editor could not load. Check your internet connection and refresh the page.");
+      createFileModal.classList.add("is-hidden");
+      openNewPdfEditor(fileName);
+    } else if (format === "text") {
+      createFileModal.classList.add("is-hidden");
+      openTextEditor(fileName, "", null);
+    } else {
+      createFileMessage.textContent = "Creating a blank image…";
+      const savedFile = await createBlankImageFile(fileName, format);
+      createFileModal.classList.add("is-hidden");
+      showNotification(`Created "${savedFile.title}". Edit it to paint, add text, or crop.`);
+      openPhotoEditor(savedFile);
+    }
+  } catch (error) {
+    createFileMessage.textContent = error.message || "Could not create this file.";
+  } finally {
+    submitButton.disabled = false;
+  }
+});
+
+document.querySelector("#text-editor-close").addEventListener("click", closeTextEditor);
+textEditorModal.addEventListener("click", (event) => {
+  if (event.target === textEditorModal) closeTextEditor();
+});
+document.querySelector("#text-editor-save").addEventListener("click", saveTextEditor);
+
+document.querySelector("#pdf-editor-close").addEventListener("click", closePdfEditor);
+pdfEditorModal.addEventListener("click", (event) => {
+  if (event.target === pdfEditorModal) closePdfEditor();
+});
+document.querySelector("#pdf-editor-save").addEventListener("click", savePdfEditor);
+document.querySelector("#pdf-add-image").addEventListener("click", addPdfImageToQueue);
+document.querySelector("#pdf-image-queue").addEventListener("click", (event) => {
+  const removeButton = event.target.closest("[data-remove-pdf-image]");
+  if (!removeButton) return;
+  pdfPendingImages.splice(Number(removeButton.dataset.removePdfImage), 1);
+  renderPdfImageQueue();
+});
+document.querySelectorAll("[data-document-command]").forEach((button) => {
+  button.addEventListener("mousedown", (event) => event.preventDefault());
+  button.addEventListener("click", () => {
+    document.execCommand(button.dataset.documentCommand, false, null);
+    pdfEditorContent.focus();
+  });
+});
 
 document.querySelector("#view-all").addEventListener("click", () => {
   showAllFiles = !showAllFiles;
