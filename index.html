@@ -95,11 +95,11 @@
         <p class="how-to-intro">Four simple steps to get started with projectsa.ink cloud.</p>
         <ol class="how-to-steps">
           <li><span>1</span><div><strong>Create your account</strong><p>Sign up with your email and password. Adding a phone number is optional.</p></div></li>
-          <li><span>2</span><div><strong>Add files</strong><p>Choose videos, images, or documents with the Add files button.</p></div></li>
-          <li><span>3</span><div><strong>Browse your library</strong><p>Use the sidebar to switch between videos, images, and documents.</p></div></li>
-          <li><span>4</span><div><strong>Find what you need</strong><p>Search by file name and use the tutorial in Videos for a walkthrough.</p></div></li>
+          <li><span>2</span><div><strong>Add files</strong><p>Upload photos, videos, songs, or documents with the Add files button.</p></div></li>
+          <li><span>3</span><div><strong>Browse and preview</strong><p>Open a photo, video, or song; use its three-dot menu to pin, edit, download, or add it to a collection.</p></div></li>
+          <li><span>4</span><div><strong>Make a slideshow or memory</strong><p>Add photos and an optional uploaded song. Delete or download files to free storage space.</p></div></li>
         </ol>
-        <p class="how-to-note">Files added in this demo stay in the current browser session.</p>
+        <p class="how-to-note">Your uploads stay private to your Supabase account. You have 100 MB total storage, with a 20 MB limit per photo.</p>
         <button id="how-to-done" class="button button-primary how-to-done" type="button">Got it</button>
       </section>
     </div>
@@ -113,15 +113,18 @@
         <div class="sidebar-label">WORKSPACE</div>
         <nav class="side-nav" aria-label="Media sections">
           <button class="nav-link is-active" data-view="dashboard" type="button"><span class="nav-icon">⌂</span>Dashboard</button>
-          <button class="nav-link" data-view="videos" type="button"><span class="nav-icon">▷</span>Videos<span class="nav-count">04</span></button>
-          <button class="nav-link" data-view="images" type="button"><span class="nav-icon">▧</span>Images<span class="nav-count">06</span></button>
-          <button class="nav-link" data-view="documents" type="button"><span class="nav-icon">▤</span>Documents<span class="nav-count">05</span></button>
+          <button class="nav-link" data-view="videos" type="button"><span class="nav-icon">▷</span>Videos<span class="nav-count">00</span></button>
+          <button class="nav-link" data-view="images" type="button"><span class="nav-icon">▧</span>Images<span class="nav-count">00</span></button>
+          <button class="nav-link" data-view="documents" type="button"><span class="nav-icon">▤</span>Documents<span class="nav-count">00</span></button>
+          <button class="nav-link" data-view="audio" type="button"><span class="nav-icon">♫</span>Audio<span class="nav-count">00</span></button>
+          <button class="nav-link" data-view="slideshows" type="button"><span class="nav-icon">▧</span>Slideshows</button>
+          <button class="nav-link" data-view="memories" type="button"><span class="nav-icon">✦</span>Memories</button>
         </nav>
         <div class="sidebar-bottom">
           <div class="storage-card">
-            <div class="storage-heading"><span>Free plan</span><span>2 GB</span></div>
-            <div class="storage-track"><span></span></div>
-            <p>2 GB included</p>
+            <div class="storage-heading"><span>Cloud storage</span><span id="storage-usage">0 MB / 100 MB</span></div>
+            <div class="storage-track"><span id="storage-progress"></span></div>
+            <p id="storage-status">20 MB max per photo</p>
           </div>
           <div class="profile-row">
             <div class="avatar" id="user-avatar">O</div>
@@ -151,25 +154,26 @@
             <button id="upload-button" class="button button-primary" type="button">
               <span class="upload-plus" aria-hidden="true">+</span> Add files
             </button>
-            <input id="file-input" class="is-hidden" type="file" multiple accept="image/*,video/*,.pdf,.doc,.docx,.txt">
+            <button id="collection-create-button" class="button button-primary is-hidden" type="button">New collection</button>
+            <input id="file-input" class="is-hidden" type="file" multiple accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.txt">
           </section>
 
           <section class="stats-grid" aria-label="Storage overview">
             <article class="stat-card">
-              <div class="stat-top"><span class="stat-icon icon-purple">▤</span><span class="stat-change">+12.5%</span></div>
-              <p>Total files</p><strong id="total-files">12</strong><span class="stat-caption">across your workspace</span>
+              <div class="stat-top"><span class="stat-icon icon-purple">▤</span><span class="stat-change">CLOUD</span></div>
+              <p>Total files</p><strong id="total-files">1</strong><span class="stat-caption">in your library</span>
             </article>
             <article class="stat-card">
-              <div class="stat-top"><span class="stat-icon icon-peach">▷</span><span class="stat-change">HOW-TO</span></div>
+              <div class="stat-top"><span class="stat-icon icon-peach">▷</span><span class="stat-change">MEDIA</span></div>
               <p>Videos</p><strong id="total-videos">1</strong><span class="stat-caption">learn the basics</span>
             </article>
             <article class="stat-card">
-              <div class="stat-top"><span class="stat-icon icon-blue">▧</span><span class="stat-change">+8 this week</span></div>
-              <p>Images</p><strong id="total-images">6</strong><span class="stat-caption">memories in focus</span>
+              <div class="stat-top"><span class="stat-icon icon-blue">▧</span><span class="stat-change">MEDIA</span></div>
+              <p>Images</p><strong id="total-images">0</strong><span class="stat-caption">stored privately</span>
             </article>
             <article class="stat-card">
-              <div class="stat-top"><span class="stat-icon icon-green">▤</span><span class="stat-change">All up to date</span></div>
-              <p>Documents</p><strong id="total-documents">5</strong><span class="stat-caption">ideas and important things</span>
+              <div class="stat-top"><span class="stat-icon icon-green">▤</span><span class="stat-change">FILES</span></div>
+              <p>Documents</p><strong id="total-documents">0</strong><span class="stat-caption">stored privately</span>
             </article>
           </section>
 
@@ -199,7 +203,7 @@
                 <p class="plan-description">A comfortable place to get started.</p>
                 <div class="plan-price"><strong>$0</strong><span>CAD / month</span></div>
                 <ul class="plan-features">
-                  <li><span aria-hidden="true">✓</span> 2 GB cloud storage</li>
+                  <li><span aria-hidden="true">✓</span> 100 MB cloud storage</li>
                   <li><span aria-hidden="true">✓</span> Videos, images, and documents</li>
                   <li><span aria-hidden="true">✓</span> Search your files</li>
                 </ul>
@@ -249,6 +253,60 @@
         </div>
       </section>
     </main>
+    <div id="media-viewer" class="modal-backdrop is-hidden" role="presentation">
+      <section class="media-viewer-dialog" role="dialog" aria-modal="true" aria-labelledby="media-viewer-title">
+        <header class="media-viewer-header">
+          <h2 id="media-viewer-title">Preview</h2>
+          <div class="media-viewer-actions">
+            <button id="media-viewer-download" class="button button-secondary" type="button">Download</button>
+            <button id="media-viewer-close" class="icon-button" type="button" aria-label="Close preview">×</button>
+          </div>
+        </header>
+        <div id="media-viewer-content" class="media-viewer-content"></div>
+      </section>
+    </div>
+    <div id="photo-editor" class="modal-backdrop is-hidden" role="presentation">
+      <section class="photo-editor-dialog" role="dialog" aria-modal="true" aria-labelledby="photo-editor-title">
+        <header class="media-viewer-header">
+          <h2 id="photo-editor-title">Edit photo</h2>
+          <button id="photo-editor-close" class="icon-button" type="button" aria-label="Close editor">×</button>
+        </header>
+        <div class="photo-editor-controls">
+          <label>Text<input id="editor-text" type="text" maxlength="120" placeholder="Add a caption"></label>
+          <label>Text color<input id="editor-color" type="color" value="#ffffff"></label>
+          <label>Width<input id="editor-width" type="number" min="1" max="12000"></label>
+          <label>Height<input id="editor-height" type="number" min="1" max="12000"></label>
+          <button id="editor-resize" class="button button-secondary" type="button">Resize</button>
+          <button id="editor-crop" class="button button-secondary" type="button">Crop selection</button>
+          <button id="editor-add-text" class="button button-secondary" type="button">Add text</button>
+          <button id="editor-save" class="button button-primary" type="button">Save changes</button>
+        </div>
+        <p class="editor-hint">Drag on the photo to select a crop area. Saving replaces the original file.</p>
+        <canvas id="editor-canvas" class="editor-canvas"></canvas>
+      </section>
+    </div>
+    <div id="collection-modal" class="modal-backdrop is-hidden" role="presentation">
+      <section class="collection-dialog" role="dialog" aria-modal="true" aria-labelledby="collection-title-heading">
+        <button id="collection-close" class="icon-button how-to-close" type="button" aria-label="Close collection form">×</button>
+        <span class="eyebrow">YOUR LIBRARY</span>
+        <h2 id="collection-title-heading">Create a collection</h2>
+        <form id="collection-form">
+          <label class="field"><span>Collection type</span>
+            <select id="collection-kind">
+              <option value="slideshow">Slideshow</option>
+              <option value="memory">Memory</option>
+            </select>
+          </label>
+          <label class="field"><span>Name</span><input id="collection-name" type="text" maxlength="80" required placeholder="A summer to remember"></label>
+          <label class="field"><span>Song (optional)</span><select id="collection-song"><option value="">No song</option></select></label>
+          <div id="collection-existing-wrap" class="field is-hidden">
+            <span>Add to existing slideshow</span><select id="collection-existing"></select>
+          </div>
+          <p id="collection-message" class="form-message" role="status" aria-live="polite"></p>
+          <button id="collection-submit" class="button button-primary" type="submit">Create collection</button>
+        </form>
+      </section>
+    </div>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="app.js"></script>
   </body>

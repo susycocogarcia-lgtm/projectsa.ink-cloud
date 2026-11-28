@@ -114,6 +114,9 @@ button { cursor: pointer; }
 .button:active { transform: translateY(1px); }
 .button-primary { background: var(--purple); color: #fff; }
 .button-primary:hover { background: var(--purple-dark); }
+.button-secondary { min-height: 34px; padding: 0 11px; border: 1px solid #49485d; border-radius: 7px; background: #2a293b; color: #fff; font-size: 11px; font-weight: 600; }
+.button-secondary:hover { background: #3a3850; }
+.button:disabled, button:disabled { cursor: not-allowed; opacity: .58; }
 .auth-submit { width: 100%; height: 49px; justify-content: space-between; padding: 0 17px; }
 .auth-submit:disabled { cursor: wait; opacity: .72; }
 .auth-switch { margin: 23px 0 0; color: var(--muted); font-size: 12px; text-align: center; }
@@ -156,6 +159,8 @@ button { cursor: pointer; }
 .storage-track { height: 5px; margin-top: 12px; overflow: hidden; border-radius: 10px; background: #efeff5; }
 .storage-track span { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--purple); }
 .storage-card p { margin: 8px 0 0; color: #9293a3; font-size: 10px; }
+.storage-card p#storage-status { line-height: 1.4; }
+.storage-card:has(.storage-track span.is-full) p { color: #b33a54; }
 .profile-row { display: flex; align-items: center; gap: 10px; padding: 18px 3px 0; }
 .avatar { display: grid; width: 33px; height: 33px; flex: 0 0 auto; place-items: center; border-radius: 50%; background: #eeeaff; color: var(--purple); font-size: 12px; font-weight: 700; }
 .profile-copy { display: grid; min-width: 0; gap: 4px; }
@@ -225,8 +230,9 @@ button { cursor: pointer; }
 .view-all-button { font-size: 10px; }
 .view-all-button span { margin-left: 5px; font-size: 14px; }
 .file-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 15px; }
-.file-card { min-width: 0; overflow: hidden; border: 1px solid #ececf2; border-radius: 10px; background: #fff; transition: transform .18s, box-shadow .18s; }
+.file-card { position: relative; z-index: 0; min-width: 0; overflow: visible; border: 1px solid #ececf2; border-radius: 10px; background: #fff; transition: transform .18s, box-shadow .18s; }
 .file-card:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(37,34,72,.07); }
+.file-card:has(.file-actions[open]) { z-index: 5; }
 .file-preview { position: relative; display: grid; height: 139px; overflow: hidden; place-items: center; }
 .preview-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .preview-coast { background: linear-gradient(160deg, #9ed5de 0 38%, #f2d6ae 39% 48%, #5c9ab4 49% 100%); }
@@ -255,20 +261,71 @@ button { cursor: pointer; }
 .document-txt .document-sheet span:first-child { background: #6db18d; }
 .file-type-badge { position: absolute; top: 10px; left: 10px; z-index: 1; padding: 5px 7px; border-radius: 5px; background: rgba(255,255,255,.9); color: #77778b; font-size: 8px; font-weight: 700; letter-spacing: .4px; }
 .file-info { padding: 12px 12px 11px; }
+.file-info-heading { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 7px; }
 .file-title { overflow: hidden; margin: 0; color: #39394d; font-size: 11px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.file-info-heading .file-title { min-width: 0; flex: 1; }
+.file-delete-button { flex: 0 0 auto; padding: 3px 4px; border: 0; border-radius: 4px; background: transparent; color: #a25468; font-size: 9px; font-weight: 700; }
+.file-delete-button:hover { background: #fff0f2; color: #91384f; }
+.file-delete-button:focus-visible { outline: 2px solid #968be9; outline-offset: 2px; }
 .file-meta { display: flex; justify-content: space-between; gap: 8px; margin-top: 7px; color: #a1a1b0; font-size: 9px; }
 .file-meta span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tutorial-card { grid-column: 1 / -1; }
-.tutorial-screen { overflow: hidden; background: #f0eef9; }
-.tutorial-canvas { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; }
-.tutorial-info { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.tutorial-download { min-height: 34px; flex: 0 0 auto; padding: 0 12px; font-size: 10px; }
-.tutorial-controls { display: flex; align-items: center; gap: 12px; padding: 0 12px 9px; }
+.tutorial-screen { position: relative; overflow: hidden; background: #f0eef9; }
+.tutorial-thumb { display: block; width: 100%; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.tutorial-thumb .tutorial-canvas { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; }
+.tutorial-thumb::after { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(31,30,55,.12); color: #fff; content: "▶"; font-size: 25px; pointer-events: none; }
+.tutorial-info { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tutorial-info .file-meta { margin-top: 5px; }
+.tutorial-controls { display: flex; align-items: center; gap: 12px; padding: 8px 12px 9px; }
 .tutorial-toggle { display: grid; width: 30px; height: 30px; flex: 0 0 auto; place-items: center; border: 0; border-radius: 50%; background: #f0eeff; color: var(--purple); font-size: 13px; }
 .tutorial-toggle:hover { background: #e7e3ff; }
 .tutorial-seek { width: 100%; min-width: 20px; accent-color: var(--purple); cursor: pointer; }
 .tutorial-time { flex: 0 0 auto; color: #9293a3; font-size: 9px; font-variant-numeric: tabular-nums; }
 .tutorial-status { min-height: 12px; margin: 0; padding: 0 12px 10px; color: #68677c; font-size: 10px; }
+.file-actions { position: absolute; top: 8px; right: 8px; z-index: 4; }
+.file-actions[open] { z-index: 12; }
+.file-actions summary { display: grid; width: 30px; height: 30px; place-items: center; border: 1px solid rgba(255,255,255,.65); border-radius: 8px; background: rgba(255,255,255,.95); color: #46445d; cursor: pointer; font-weight: 700; list-style: none; }
+.file-actions summary::-webkit-details-marker { display: none; }
+.file-actions-menu { position: absolute; top: 35px; right: 0; display: grid; width: 165px; gap: 2px; padding: 5px; border: 1px solid #e8e7ef; border-radius: 9px; background: #fff; box-shadow: 0 12px 28px rgba(37,34,72,.16); }
+.file-actions-menu button { padding: 8px; border: 0; border-radius: 5px; background: transparent; color: #45445b; text-align: left; font-size: 11px; }
+.file-actions-menu button:hover { background: #f4f2ff; color: var(--purple); }
+.file-open-button { position: relative; display: grid; width: 100%; height: 139px; overflow: hidden; place-items: center; padding: 0; border: 0; background: #f1effb; cursor: pointer; }
+.file-open-button, .preview-document, .tutorial-screen { border-radius: 9px 9px 0 0; }
+.file-open-button .preview-image, .file-open-button .preview-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.audio-tile { display: grid; height: 139px; place-items: center; background: linear-gradient(140deg,#f4f0ff,#e6e2fb); color: var(--purple); font-size: 34px; }
+.collection-card { display: grid; min-height: 150px; align-content: space-between; padding: 17px; }
+.collection-card h3 { margin: 10px 0 4px; font: 700 15px "Manrope",sans-serif; }
+.collection-card p { margin: 0; color: var(--muted); font-size: 11px; }
+.collection-card-actions { display: flex; gap: 7px; margin-top: 15px; }
+.collection-card-actions button { padding: 7px 10px; border: 1px solid #e8e7ef; border-radius: 6px; background: #fff; color: #55536b; font-size: 10px; }
+.modal-backdrop.media-modal { z-index: 40; }
+.media-viewer-dialog, .photo-editor-dialog { width: min(1100px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; border-radius: 14px; background: #15151f; color: #fff; box-shadow: 0 25px 80px rgba(15,14,31,.45); }
+.media-viewer-header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 18px; border-bottom: 1px solid rgba(255,255,255,.12); background: #1d1d2a; }
+.media-viewer-header h2 { overflow: hidden; margin: 0; font: 600 14px "Manrope",sans-serif; text-overflow: ellipsis; white-space: nowrap; }
+.media-viewer-header .icon-button { color: #fff; }
+.media-viewer-actions { display: flex; align-items: center; gap: 9px; }
+.media-viewer-content { display: grid; min-height: 220px; max-height: calc(100vh - 100px); place-items: center; padding: 18px; }
+.media-viewer-content > img, .media-viewer-content > video { display: block; max-width: 100%; max-height: calc(100vh - 150px); object-fit: contain; }
+.media-viewer-content > audio { width: min(520px, 100%); }
+.media-viewer-content .tutorial-canvas { width: min(100%, 900px); height: auto; aspect-ratio: 16 / 9; }
+.media-viewer-content .tutorial-controls { width: min(100%, 900px); }
+.media-viewer-content .tutorial-time, .media-viewer-content .tutorial-status { color: #ccc; }
+.photo-editor-dialog { width: min(1000px, calc(100vw - 32px)); padding-bottom: 16px; }
+.photo-editor-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 9px; padding: 14px 18px 4px; }
+.photo-editor-controls label { display: grid; gap: 4px; color: #ddd; font-size: 10px; }
+.photo-editor-controls input { width: 110px; min-height: 34px; border: 1px solid #555466; border-radius: 6px; background: #252533; color: #fff; padding: 6px; }
+.photo-editor-controls input[type="color"] { width: 44px; padding: 2px; }
+.photo-editor-controls .button { min-height: 34px; padding: 0 10px; font-size: 10px; }
+.editor-hint { margin: 8px 18px; color: #c8c7d2; font-size: 10px; }
+.editor-canvas { display: block; max-width: calc(100% - 36px); max-height: 58vh; margin: 12px auto; object-fit: contain; touch-action: none; cursor: crosshair; }
+.collection-dialog { position: relative; width: min(100%, 470px); padding: 30px; border: 1px solid #eeedf5; border-radius: 15px; background: #fff; box-shadow: 0 24px 70px rgba(31,30,55,.24); }
+.collection-dialog h2 { margin: 10px 0 22px; font: 700 22px "Manrope",sans-serif; }
+.collection-dialog .field { margin-bottom: 13px; }
+.collection-dialog #collection-submit { width: 100%; }
+.is-pinned-badge { position: absolute; top: 39px; left: 9px; z-index: 2; padding: 5px 7px; border-radius: 5px; background: rgba(255,255,255,.95); color: #6d5ce8; font-size: 9px; font-weight: 700; }
+.collection-player-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 9px; width: 100%; padding: 12px; }
+.collection-player-controls span { color: #ddd; font-size: 11px; }
+.media-viewer-message { color: #ddd; font-size: 13px; }
+.storage-track span.is-full { background: #d65b69; }
 .empty-state { padding: 52px 15px; color: #9293a3; text-align: center; }
 .empty-icon { display: block; color: #b4addf; font-size: 32px; }
 .empty-state strong { display: block; margin-top: 5px; color: #4a4a5f; font-size: 13px; }
